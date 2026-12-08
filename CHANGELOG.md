@@ -4,6 +4,10 @@ All notable changes to Leviathan are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Security
+
+- **Opening a file in an editor started by a batch file can no longer run other commands on Windows**: editors such as VS Code (`code.cmd`) start through `cmd.exe`, which reads their arguments a second time. A file of a commit made on another system can have a double quote in its name, and *Open in editor* on it, from the commit's file list, ran what came after the quote as a command. The library that starts editors (cross-spawn 7.1.2) now escapes those arguments for that second reading ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)).
+
 ## [0.25.0] - 2026-11-22
 
 ### Added
