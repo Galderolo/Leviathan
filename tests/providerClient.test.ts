@@ -8,6 +8,7 @@ import {
   createPullRequest,
   defaultBranch,
   fetchIdentity,
+  listProjectOwners,
   listPullRequests,
   listRepos,
   PULL_REQUESTS_MAX,
@@ -693,7 +694,7 @@ describe('createProject', () => {
       'bitbucket',
       'bitbucket.org',
       TOKEN,
-      { ...input, name: 'My-Game', workspace: 'team' },
+      { ...input, name: 'My-Game', owner: { path: 'team' } },
       fn
     )
     expect(created).toEqual({
@@ -702,6 +703,62 @@ describe('createProject', () => {
       webUrl: 'https://bitbucket.org/team/my-game'
     })
     expect(calls[0].body).toEqual({ scm: 'git', name: 'My-Game', description: 'A game', is_private: true })
+  })
+
+  it('creates a GitHub repository in an organization', async () => {
+    const { fn, calls } = fakeFetch({
+      'https://api.github.com/orgs/studio/repos': {
+        status: 201,
+        body: {
+          full_name: 'studio/game',
+          clone_url: 'https://github.com/studio/game.git',
+          html_url: 'https://github.com/studio/game'
+        }
+      }
+    })
+    const created = await createProject('github', 'github.com', TOKEN, { ...input, owner: { path: 'studio' } }, fn)
+    expect(created.fullName).toBe('studio/game')
+    expect(calls[0].method).toBe('POST')
+    expect(calls[0].body).toEqual({ name: 'game', description: 'A game', private: true, auto_init: false })
+  })
+
+  it('creates a Gitea repository in an organization, with its default branch', async () => {
+    const { fn, calls } = fakeFetch({
+      'https://git.example.com/api/v1/orgs/my%20org/repos': {
+        status: 201,
+        body: {
+          full_name: 'my org/game',
+          clone_url: 'https://git.example.com/my%20org/game.git',
+          html_url: 'https://git.example.com/my%20org/game'
+        }
+      }
+    })
+    await createProject('gitea', 'git.example.com', TOKEN, { ...input, branch: 'main', owner: { path: 'my org' } }, fn)
+    expect(calls[0].url).toBe('https://git.example.com/api/v1/orgs/my%20org/repos')
+    expect(calls[0].body).toMatchObject({ name: 'game', default_branch: 'main' })
+  })
+
+  it('creates a GitLab project in a group, by its id', async () => {
+    const { fn, calls } = fakeFetch({
+      'https://gitlab.com/api/v4/projects': {
+        status: 201,
+        body: {
+          path_with_namespace: 'studio/games/game',
+          http_url_to_repo: 'https://gitlab.com/studio/games/game.git',
+          web_url: 'https://gitlab.com/studio/games/game'
+        }
+      }
+    })
+    const owner = { path: 'studio/games', id: 42 }
+    const created = await createProject('gitlab', 'gitlab.com', TOKEN, { ...input, owner }, fn)
+    expect(created.fullName).toBe('studio/games/game')
+    expect(calls[0].body).toEqual({
+      name: 'game',
+      path: 'game',
+      description: 'A game',
+      visibility: 'private',
+      namespace_id: 42
+    })
   })
 
   it('needs a workspace on Bitbucket', async () => {
@@ -765,7 +822,7 @@ describe('createProject', () => {
       }
     })
     await expect(
-      createProject('bitbucket', 'bitbucket.org', TOKEN, { ...input, workspace: 'team' }, fn)
+      createProject('bitbucket', 'bitbucket.org', TOKEN, { ...input, owner: { path: 'team' } }, fn)
     ).rejects.toThrow(/it needs admin:repository:bitbucket/)
   })
 
@@ -797,5 +854,79 @@ describe('bitbucketWorkspaces', () => {
       }
     })
     expect(await bitbucketWorkspaces('bitbucket.org', TOKEN, fn)).toEqual(['ana', 'team'])
+  })
+})
+
+describe('listProjectOwners', () => {
+  it("lists GitHub's organizations alphabetically", async () => {
+    const { fn } = fakeFetch({
+      'https://api.github.com/user/orgs?per_page=100': { body: [{ login: 'zeta' }, { login: 'Alpha' }, {}] }
+    })
+    expect(await listProjectOwners('github', 'github.com', TOKEN, fn)).toEqual({
+      owners: [{ path: 'Alpha' }, { path: 'zeta' }],
+      refused: false
+    })
+  })
+
+  it('says when GitHub will not list them with the token (no read:org)', async () => {
+    const { fn } = fakeFetch({ 'https://api.github.com/user/orgs?per_page=100': { status: 403, body: {} } })
+    expect(await listProjectOwners('github', 'github.com', TOKEN, fn)).toEqual({ owners: [], refused: true })
+  })
+
+  it('throws any other failure', async () => {
+    const { fn } = fakeFetch({ 'https://api.github.com/user/orgs?per_page=100': { status: 500, body: {} } })
+    await expect(listProjectOwners('github', 'github.com', TOKEN, fn)).rejects.toThrow('(500)')
+  })
+
+  it("lists GitLab's groups where the user may create projects, page by page, with their ids", async () => {
+    const first = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, full_path: `g${String(i).padStart(3, '0')}` }))
+    const { fn, calls } = fakeFetch({
+      'https://gitlab.com/api/v4/groups?min_access_level=30&per_page=100': { body: first },
+      'https://gitlab.com/api/v4/groups?min_access_level=30&per_page=100&page=2': {
+        body: [{ id: 500, full_path: 'studio/games' }, { full_path: 'no-id' }, { id: 1, full_path: 'g000' }]
+      }
+    })
+    const { owners, refused } = await listProjectOwners('gitlab', 'gitlab.com', TOKEN, fn)
+    expect(refused).toBe(false)
+    expect(calls).toHaveLength(2)
+    expect(owners).toHaveLength(101)
+    expect(owners[0]).toEqual({ path: 'g000', id: 1 })
+    expect(owners.at(-1)).toEqual({ path: 'studio/games', id: 500 })
+  })
+
+  it("lists Gitea's organizations until the count it gives", async () => {
+    const { fn, calls } = fakeFetch({
+      'https://git.example.com/api/v1/user/orgs?limit=50': {
+        body: [{ username: 'old' }, { name: 'new' }],
+        headers: { 'x-total-count': '3' }
+      },
+      'https://git.example.com/api/v1/user/orgs?limit=50&page=2': {
+        body: [{ username: 'both', name: 'both' }],
+        headers: { 'x-total-count': '3' }
+      }
+    })
+    expect(await listProjectOwners('gitea', 'git.example.com', TOKEN, fn)).toEqual({
+      owners: [{ path: 'both' }, { path: 'new' }, { path: 'old' }],
+      refused: false
+    })
+    expect(calls).toHaveLength(2)
+  })
+
+  it("gives Bitbucket's workspaces in their order", async () => {
+    const { fn } = fakeFetch({
+      'https://api.bitbucket.org/2.0/user/workspaces?pagelen=100': {
+        body: { values: [{ workspace: { slug: 'team' } }, { workspace: { slug: 'ana' } }] }
+      }
+    })
+    expect(await listProjectOwners('bitbucket', 'bitbucket.org', TOKEN, fn)).toEqual({
+      owners: [{ path: 'team' }, { path: 'ana' }],
+      refused: false
+    })
+  })
+
+  it('has nothing to ask a server without an API', async () => {
+    const { fn, calls } = fakeFetch({})
+    expect(await listProjectOwners('other', 'git.example.com', TOKEN, fn)).toEqual({ owners: [], refused: false })
+    expect(calls).toHaveLength(0)
   })
 })

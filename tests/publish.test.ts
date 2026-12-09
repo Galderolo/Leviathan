@@ -74,6 +74,12 @@ describe('projectLocation', () => {
     )
   })
 
+  it('is the owner picked, when there is one', () => {
+    expect(projectLocation({ provider: 'gitlab', host: 'gitlab.com', username: 'ana' }, 'studio/games', 'game')).toBe(
+      'gitlab.com/studio/games/game'
+    )
+  })
+
   it('on Bitbucket, the workspace and the slug', () => {
     expect(projectLocation({ provider: 'bitbucket', host: 'bitbucket.org', username: 'ana' }, 'team', 'My-Game')).toBe(
       'bitbucket.org/team/my-game'
