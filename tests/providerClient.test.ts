@@ -761,6 +761,13 @@ describe('createProject', () => {
     })
   })
 
+  it('does not create a GitLab project without the id of its group', async () => {
+    const { fn, calls } = fakeFetch({})
+    const owner = { path: 'studio' }
+    await expect(createProject('gitlab', 'gitlab.com', TOKEN, { ...input, owner }, fn)).rejects.toThrow('has no id')
+    expect(calls).toHaveLength(0)
+  })
+
   it('needs a workspace on Bitbucket', async () => {
     const { fn, calls } = fakeFetch({})
     await expect(createProject('bitbucket', 'bitbucket.org', TOKEN, input, fn)).rejects.toThrow(/workspace/)

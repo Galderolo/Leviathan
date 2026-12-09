@@ -916,6 +916,8 @@ export async function createProject(
       break
     }
     case 'gitlab': {
+      // Without its id the project would go to the user's own namespace instead.
+      if (input.owner && input.owner.id === undefined) throw new Error(`GitLab group ${input.owner.path} has no id`)
       const created = await post('/projects', {
         name: input.name,
         path: input.name,
