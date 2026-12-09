@@ -13,6 +13,7 @@ import {
 import { defaultIdentityAccount, pickProject } from '../../shared/forge'
 import { commitIdentity, rememberIdentity, type CommitIdentity, type Identity } from '../../shared/identity'
 import { parseRemotes } from '../../shared/parsers'
+import type { AccountOwners } from '../../shared/publish'
 import type {
   Account,
   FileChange,
@@ -37,11 +38,11 @@ import {
   canPush,
   closePullRequest,
   authorAvatar,
-  bitbucketWorkspaces,
   createPullRequest,
   defaultBranch,
   fetchIdentity,
   getPullRequest,
+  listProjectOwners,
   listPullRequestComments,
   listPullRequests,
   listRepos,
@@ -273,11 +274,12 @@ export async function listAccountRepos(id: string): Promise<RemoteRepo[]> {
   return listRepos(account.provider, account.host, (await freshToken(id)) ?? '')
 }
 
-/** Bitbucket: the workspaces of an account, where a repository can be created. Other providers: none. */
-export async function listAccountWorkspaces(id: string): Promise<string[]> {
+/** Where an account can create a repository besides its own namespace (see listProjectOwners), by path. */
+export async function listAccountOwners(id: string): Promise<AccountOwners> {
   const account = requireAccount(id)
-  if (account.provider !== 'bitbucket') return []
-  return bitbucketWorkspaces(account.host, (await freshToken(id)) ?? '')
+  if (account.provider === 'other') return { owners: [], refused: false }
+  const { owners, refused } = await listProjectOwners(account.provider, account.host, (await freshToken(id)) ?? '')
+  return { owners: owners.map((o) => o.path), refused }
 }
 
 /** An account that can create projects, with its token (renewed first when about to expire). */

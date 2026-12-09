@@ -29,6 +29,12 @@ const en = {
   'publish.hint': 'Creates the project on your account, adds it as origin and pushes the branch, if it has commits.',
   'publish.account': 'Account',
   'publish.workspace': 'Workspace',
+  'publish.owner': 'Owner',
+  'publish.loadingOwners': 'Loading your organizations…',
+  'publish.ownersRefusedGithub':
+    'To publish to your organizations, sign in to GitHub again in Settings → Accounts, or use a token with read:org.',
+  'publish.ownersRefused':
+    'To publish to your organizations or groups, the account needs a token that can list them (Settings → Accounts).',
   'publish.loadingWorkspaces': 'Loading workspaces…',
   'publish.noWorkspaces': 'This Bitbucket account has no workspace to create the repository in.',
   'publish.name': 'Name',

@@ -1,7 +1,7 @@
 import { parseRemotes } from '../shared/parsers'
-import { projectNameProblem, type Published, type PublishInput } from '../shared/publish'
+import { projectNameProblem, type ProjectOwner, type Published, type PublishInput } from '../shared/publish'
 import * as accounts from './accounts'
-import { createProject } from './accounts/providers'
+import { createProject, listProjectOwners } from './accounts/providers'
 import { readIdentity } from './git/identity'
 import * as repo from './git/repository'
 import { git, repoKey } from './git/runner'
@@ -15,7 +15,7 @@ function validInput(input: PublishInput): boolean {
     typeof input.name === 'string' &&
     typeof input.description === 'string' &&
     typeof input.private === 'boolean' &&
-    (input.workspace === undefined || typeof input.workspace === 'string')
+    (input.owner === undefined || typeof input.owner === 'string')
   )
 }
 
@@ -34,8 +34,20 @@ async function publish(path: string, input: PublishInput): Promise<Published> {
     throw new Error('This repository already has a remote named origin')
   }
   const { account, token } = await accounts.publishingAccount(input.accountId)
-  if (account.provider === 'bitbucket' && !input.workspace) {
+  const wanted = input.owner?.trim() ?? ''
+  if (account.provider === 'bitbucket' && !wanted) {
     throw new Error('Pick the Bitbucket workspace the repository goes to')
+  }
+  // Only one of the account's own: also where GitLab's group id comes from.
+  let owner: ProjectOwner | undefined
+  if (wanted) {
+    const { owners } = await listProjectOwners(account.provider, account.host, token)
+    owner = owners.find((o) => o.path === wanted)
+    if (!owner) {
+      throw new Error(
+        `This account cannot create a repository in ${wanted}: it is not among its organizations, groups or workspaces`
+      )
+    }
   }
   // Also on a branch with no commits yet; '' on a detached HEAD.
   const head = await git(['symbolic-ref', '--short', '-q', 'HEAD'], { cwd: path, okCodes: [0, 1] })
@@ -44,7 +56,7 @@ async function publish(path: string, input: PublishInput): Promise<Published> {
     description: input.description.trim(),
     private: input.private,
     branch: head.stdout.trim(),
-    workspace: input.workspace
+    owner
   })
   // Only an HTTPS address becomes origin: a server answering http://, git:// or ssh:// would send the token's account
   // over a channel it did not choose. A value with no scheme at all (a plain path) passes: only test doubles give one.
