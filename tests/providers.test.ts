@@ -29,7 +29,7 @@ describe('provider helpers', () => {
 
   it('links to the page where a token is created', () => {
     expect(tokenPageUrl('github', 'github.com')).toBe(
-      'https://github.com/settings/tokens/new?scopes=repo,workflow,read:user&description=Leviathan'
+      'https://github.com/settings/tokens/new?scopes=repo,workflow,read:user,read:org&description=Leviathan'
     )
     expect(tokenPageUrl('gitlab', 'gitlab.com')).toBe(
       'https://gitlab.com/-/user_settings/personal_access_tokens?name=Leviathan&scopes=api,read_user,write_repository'
@@ -67,6 +67,6 @@ describe('hasRemoteOnHost', () => {
 
 describe('GitHub sign-in permissions', () => {
   it('match the token page, including pushes that change workflows', () => {
-    expect(GITHUB_SCOPES.split(' ').sort()).toEqual(['read:user', 'repo', 'workflow'])
+    expect(GITHUB_SCOPES.split(' ').sort()).toEqual(['read:org', 'read:user', 'repo', 'workflow'])
   })
 })

@@ -43,7 +43,7 @@ export function noreplyEmail(provider: Provider, host: string, id: number, usern
 export function tokenPageUrl(provider: Provider, host: string): string | null {
   switch (provider) {
     case 'github':
-      return `https://${host}/settings/tokens/new?scopes=repo,workflow,read:user&description=Leviathan`
+      return `https://${host}/settings/tokens/new?scopes=repo,workflow,read:user,read:org&description=Leviathan`
     case 'gitlab':
       return `https://${host}/-/user_settings/personal_access_tokens?name=Leviathan&scopes=api,read_user,write_repository`
     case 'bitbucket':
@@ -84,8 +84,11 @@ export function hasRemoteOnHost(remotes: Remote[], host: string): boolean {
 
 /** Leviathan's OAuth App on GitHub, to sign in from the browser (device flow). Public by design. */
 export const GITHUB_CLIENT_ID = 'Ov23liIeu6UqggJLSdlI'
-/** The same permissions a token made from the token page gets (`workflow`: pushes that change CI files). */
-export const GITHUB_SCOPES = 'repo workflow read:user'
+/**
+ * The same permissions a token made from the token page gets (`workflow`: pushes that change CI files; `read:org`:
+ * the organizations a repository can be published to).
+ */
+export const GITHUB_SCOPES = 'repo workflow read:user read:org'
 
 /** Leviathan's application on gitlab.com (sign-in from the browser, with PKCE). Public by design. */
 export const GITLAB_CLIENT_ID = 'f6655291e303deffbfa9d7aa9dc8c88a0264f8b4354c33942da97316804c8e6e'
