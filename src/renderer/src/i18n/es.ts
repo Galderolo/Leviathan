@@ -365,6 +365,7 @@ const es: Record<keyof typeof en, string> = {
   'menu.deleteTag': 'Borrar tag {name}',
   'menu.stashApply': 'Aplicar stash',
   'menu.stashPop': 'Pop del stash',
+  'menu.stashBranch': 'Crear rama desde el stash…',
   'menu.stashDrop': 'Borrar stash',
   'menu.stashChanges': 'Guardar cambios en stash',
   'menu.stashWithMessage': 'Stash con mensaje…',
@@ -381,6 +382,9 @@ const es: Record<keyof typeof en, string> = {
   'menu.forcePush': 'Push forzado',
 
   'dlg.newBranch': 'Crear rama',
+  'dlg.stashBranchTitle': 'Crear rama desde el stash',
+  'dlg.stashBranchStart':
+    'La rama empieza en {commit}, el commit sobre el que se hizo el stash. El stash se aplica allí y se borra.',
   'dlg.renameBranch': 'Renombrar rama',
   'dlg.branchName': 'Nombre de la rama',
   'dlg.startPoint': 'Partir de',
@@ -513,6 +517,7 @@ const es: Record<keyof typeof en, string> = {
   'dlg.opStash': 'Solo guardar en stash',
   'dlg.whatPull': 'El pull',
   'dlg.whatMerge': 'El merge de {name}',
+  'dlg.whatStashBranch': 'Crear la rama {name} desde el stash',
   'dlg.whatRebase': 'El rebase sobre {name}',
   'dlg.whatCherryPick': 'El cherry-pick de {name}',
   'dlg.whatRevert': 'El revert de {name}',
@@ -618,6 +623,7 @@ const es: Record<keyof typeof en, string> = {
   'undo.amend': 'amend "{name}"',
   'undo.checkout': 'checkout de {name}',
   'undo.createBranch': 'crear rama {name}',
+  'undo.stashBranch': 'crear rama {name} desde un stash',
   'undo.deleteBranch': 'borrar rama {name}',
   'undo.renameBranch': 'renombrar {name}',
   'undo.merge': 'merge de {name}',

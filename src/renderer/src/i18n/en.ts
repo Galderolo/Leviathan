@@ -361,6 +361,7 @@ const en = {
   'menu.deleteTag': 'Delete tag {name}',
   'menu.stashApply': 'Apply stash',
   'menu.stashPop': 'Pop stash',
+  'menu.stashBranch': 'Create branch from stash…',
   'menu.stashDrop': 'Delete stash',
   'menu.stashChanges': 'Stash all changes',
   'menu.stashWithMessage': 'Stash with message…',
@@ -377,6 +378,9 @@ const en = {
   'menu.forcePush': 'Force push',
 
   'dlg.newBranch': 'Create branch',
+  'dlg.stashBranchTitle': 'Create branch from stash',
+  'dlg.stashBranchStart':
+    'The branch starts at {commit}, the commit the stash was made on. The stash is applied there and deleted.',
   'dlg.renameBranch': 'Rename branch',
   'dlg.branchName': 'Branch name',
   'dlg.startPoint': 'Start from',
@@ -505,6 +509,7 @@ const en = {
   'dlg.opStash': 'Only stash',
   'dlg.whatPull': 'Pulling',
   'dlg.whatMerge': 'Merging {name}',
+  'dlg.whatStashBranch': 'Creating branch {name} from the stash',
   'dlg.whatRebase': 'Rebasing onto {name}',
   'dlg.whatCherryPick': 'Cherry-picking {name}',
   'dlg.whatRevert': 'Reverting {name}',
@@ -610,6 +615,7 @@ const en = {
   'undo.amend': 'amend "{name}"',
   'undo.checkout': 'checkout {name}',
   'undo.createBranch': 'create branch {name}',
+  'undo.stashBranch': 'create branch {name} from a stash',
   'undo.deleteBranch': 'delete branch {name}',
   'undo.renameBranch': 'rename {name}',
   'undo.merge': 'merge {name}',

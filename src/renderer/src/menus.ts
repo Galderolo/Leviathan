@@ -16,6 +16,7 @@ import {
   cherryPickMany,
   cherryPick,
   createBranch,
+  createBranchFromStash,
   createPullRequestFor,
   createTag,
   deleteBranch,
@@ -364,6 +365,7 @@ export function stashMenu(path: string, stash: Stash): MenuItem[] {
   return [
     { label: t('menu.stashApply'), onClick: () => void applyStash(path, stash) },
     { label: t('menu.stashPop'), onClick: () => void popStash(path, stash) },
+    { label: t('menu.stashBranch'), onClick: () => void createBranchFromStash(path, stash) },
     { separator: true },
     { label: t('menu.stashDrop'), danger: true, onClick: () => void dropStash(path, stash) }
   ]
