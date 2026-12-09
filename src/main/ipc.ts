@@ -189,6 +189,7 @@ const handlers: LeviathanInvokeApi = {
   stashPop: (path, index, hash) => repo.stashPop(path, index, hash),
   stashApply: (path, index, hash) => repo.stashApply(path, index, hash),
   stashDrop: (path, index, hash) => repo.stashDrop(path, index, hash),
+  stashBranch: (path, name, hash) => repo.stashBranch(path, name, hash),
   stashUntrackedClashes: (path, index, hash) => repo.stashUntrackedClashes(path, index, hash),
   stashTrackedClashes: (path, index, hash) => repo.stashTrackedClashes(path, index, hash),
 

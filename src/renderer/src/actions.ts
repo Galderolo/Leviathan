@@ -1593,6 +1593,36 @@ export async function dropStash(path: string, stash: Stash): Promise<void> {
   }
 }
 
+/**
+ * `git stash branch`: asks for a name and makes a branch at the commit `stash` was made on, with the stash restored
+ * there and dropped. Uncommitted changes in the way are asked about as for a merge (`askOpWay`). Conflicts left by
+ * restoring it keep the stash, as after Pop.
+ */
+export async function createBranchFromStash(path: string, stash: Stash): Promise<boolean> {
+  const short = stash.baseHash.slice(0, 7)
+  const base = getRepo(path)?.commits.find((c) => c.hash === stash.baseHash)
+  const values = await formDialog({
+    title: t('dlg.stashBranchTitle'),
+    message: t('dlg.stashBranchStart', { commit: base ? `${short} "${base.subject}"` : short }),
+    confirmText: t('dlg.create'),
+    fields: [{ key: 'name', label: t('dlg.branchName'), placeholder: 'feature/my-change' }]
+  })
+  const name = values?.name?.trim()
+  if (!name) return false
+  const paths = await api.stashPaths(path, stash.index, stash.hash).catch(() => [])
+  const hadConflicts = !!getRepo(path)?.state?.status.conflicted.length
+  let clashed = false
+  const ok = await runPastChanges(path, () => api.stashBranch(path, name, stash.hash), {
+    label: t('undo.stashBranch', { name }),
+    paths,
+    ask: (block) => askOpWay(t('dlg.whatStashBranch', { name }), block),
+    quiet: (_, after) => (clashed = !hadConflicts && !!after?.status.conflicted.length)
+  })
+  if (clashed) toast('info', t('toast.stashConflicts'))
+  if (ok || clashed) selectWip(path)
+  return ok
+}
+
 /** After a checkout, show the uncommitted changes that came along, or else where HEAD is now. */
 function showAfterCheckout(path: string): void {
   const next = viewAfterCheckout(getRepo(path)?.state ?? null)

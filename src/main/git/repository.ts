@@ -1235,6 +1235,32 @@ export async function stashDrop(repo: string, index: number, hash: string): Prom
   await run(repo, ['stash', 'drop', '-q', await verifiedStashRef(repo, index, hash)])
 }
 
+/**
+ * `git stash branch`: a branch `name` at the commit the stash was made on, checked out, with the stash restored there
+ * (staged changes staged again) and dropped. The stash is found by `hash`: a stash pushed meanwhile (changes set
+ * aside to run this) moves every index down. Uncommitted changes in its way come back as what blocked it, with
+ * nothing done: those of the stash's own files are looked for first, because git checks out before it applies and a
+ * refused apply would leave the branch made and checked out.
+ */
+export async function stashBranch(repo: string, name: string, hash: string): Promise<ChangesBlock | null> {
+  await assertBranchName(repo, name)
+  assertSafeArg(hash, 'commit')
+  const index = (await run(repo, ['stash', 'list', '--format=%H'])).split('\n').indexOf(hash)
+  if (index < 0) throw new Error('The stash list changed. Refresh and try again.')
+  const changed = await stashTrackedClashes(repo, index, hash)
+  const untracked = await stashUntrackedClashes(repo, index, hash)
+  if (changed.length || untracked.length) {
+    return {
+      message: 'The stash changes files that have uncommitted changes here.',
+      changed,
+      untracked,
+      folders: [],
+      all: false
+    }
+  }
+  return unlessBlocked(repo, ['stash', 'branch', name, stashRef(index)])
+}
+
 // ---------------------------------------------------------------------------
 // Remotes
 

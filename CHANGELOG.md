@@ -4,6 +4,10 @@ All notable changes to Leviathan are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Added
+
+- **A branch from a stash**: *Create branch from stash…* in a stash's menu makes a branch at the commit the stash was made on, checks it out and brings the stash back there (what was staged in it staged again), then deletes it. Its changes apply without conflicts however far the branch moved since. Uncommitted changes in the way can be stashed or taken along, as for a merge, and Undo takes it all back in one step.
+
 ## [0.25.1] - 2026-12-09
 
 ### Security

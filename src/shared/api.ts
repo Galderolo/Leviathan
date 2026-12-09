@@ -200,6 +200,8 @@ export interface LeviathanInvokeApi {
   stashPop(repo: string, index: number, hash: string): Promise<void>
   stashApply(repo: string, index: number, hash: string): Promise<void>
   stashDrop(repo: string, index: number, hash: string): Promise<void>
+  /** A branch at the commit the stash was made on, with the stash restored and dropped; null when done. */
+  stashBranch(repo: string, name: string, hash: string): Promise<ChangesBlock | null>
   /** Untracked files of the stash that already exist: applying it leaves them out. */
   stashUntrackedClashes(repo: string, index: number, hash: string): Promise<string[]>
   /** Files the stash changes that have uncommitted changes, which make git refuse to apply it. */
@@ -481,6 +483,7 @@ const METHODS: Record<keyof LeviathanInvokeApi, true> = {
   stashPop: true,
   stashApply: true,
   stashDrop: true,
+  stashBranch: true,
   stashUntrackedClashes: true,
   stashTrackedClashes: true,
   fetch: true,
