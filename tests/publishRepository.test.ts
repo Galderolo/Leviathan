@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The account store needs Electron; the server is not asked. The "created" project is a bare repository here.
 vi.mock('../src/main/accounts', () => ({ publishingAccount: vi.fn(), setRepoAccount: vi.fn() }))
-vi.mock('../src/main/accounts/providers', () => ({ createProject: vi.fn() }))
+vi.mock('../src/main/accounts/providers', () => ({ createProject: vi.fn(), listProjectOwners: vi.fn() }))
 
 const accounts = await import('../src/main/accounts')
 const providers = await import('../src/main/accounts/providers')
@@ -41,6 +41,9 @@ beforeEach(async () => {
   vi.mocked(providers.createProject)
     .mockReset()
     .mockResolvedValue({ fullName: 'ana/game', cloneUrl: bare, webUrl: 'https://github.com/ana/game' })
+  vi.mocked(providers.listProjectOwners)
+    .mockReset()
+    .mockResolvedValue({ owners: [{ path: 'studio' }, { path: 'studio/games', id: 42 }], refused: false })
 })
 
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
@@ -60,10 +63,12 @@ describe('publishRepository', () => {
       description: 'A game',
       private: true,
       branch: 'main',
-      workspace: undefined
+      owner: undefined
     })
     expect((await git(['remote', 'get-url', 'origin'], { cwd: work })).stdout.trim()).toBe(bare)
     expect(accounts.setRepoAccount).toHaveBeenCalledWith(work, 'a1', { keepIdentity: false })
+    // The account's own namespace: nothing to look up.
+    expect(providers.listProjectOwners).not.toHaveBeenCalled()
     // The push that follows reaches it.
     await git(['push', '-q', 'origin', 'main'], { cwd: work })
     const pushed = (await git(['rev-parse', 'main'], { cwd: bare })).stdout.trim()
@@ -154,7 +159,24 @@ describe('publishRepository', () => {
     expect(providers.createProject).not.toHaveBeenCalled()
   })
 
+  it('creates the project in the owner picked, a GitLab group by its id', async () => {
+    await publishRepository(work, { ...input, owner: 'studio/games' })
+    expect(providers.listProjectOwners).toHaveBeenCalledWith('github', 'github.com', 'tok')
+    expect(vi.mocked(providers.createProject).mock.calls[0][3].owner).toEqual({ path: 'studio/games', id: 42 })
+  })
+
+  it('refuses an owner the account does not have, before creating anything', async () => {
+    await expect(publishRepository(work, { ...input, owner: 'elsewhere' })).rejects.toThrow(
+      'This account cannot create a repository in elsewhere'
+    )
+    expect(providers.createProject).not.toHaveBeenCalled()
+    expect(await remotes()).toBe('')
+  })
+
   it('refuses what is not a publish request', async () => {
+    await expect(publishRepository(work, { ...input, owner: 5 } as never)).rejects.toThrow(
+      'Invalid repository to publish'
+    )
     await expect(publishRepository(work, { ...input, private: 'yes' } as never)).rejects.toThrow(
       'Invalid repository to publish'
     )

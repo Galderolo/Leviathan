@@ -7,8 +7,21 @@ export interface NewProject {
   private: boolean
   /** The branch pushed first ('' on a detached HEAD): Gitea's default branch. */
   branch: string
-  /** Bitbucket: the workspace the repository goes to. */
-  workspace?: string
+  /** The organization, group or workspace (Bitbucket: required) the project goes to; none: the user's own. */
+  owner?: ProjectOwner
+}
+
+/** Where a project can be created: an organization, a group (GitLab: `id`, to create in it) or a workspace. */
+export interface ProjectOwner {
+  /** GitHub and Gitea: the organization's login; GitLab: the group's whole path; Bitbucket: the workspace's slug. */
+  path: string
+  id?: number
+}
+
+/** An account's owners, as the renderer gets them. `refused`: the server would not list them with the token. */
+export interface AccountOwners {
+  owners: string[]
+  refused: boolean
 }
 
 /** A project just created on a server. */
@@ -27,7 +40,8 @@ export interface PublishInput {
   name: string
   description: string
   private: boolean
-  workspace?: string
+  /** One of the account's owners (`listAccountOwners`); none or '': the account's own (Bitbucket: required). */
+  owner?: string
 }
 
 /** A repository published: where its project is, and why it could not be given the account (null: it was). */
@@ -81,15 +95,18 @@ export function bitbucketSlug(name: string): string {
   return name.toLowerCase()
 }
 
-/** Where a project will be, as the dialog shows it: `github.com/ana/game`, `bitbucket.org/team/game`. */
+/**
+ * Where a project will be, as the dialog shows it: `github.com/ana/game`, `github.com/studio/game`,
+ * `bitbucket.org/team/game`. `owner` '': the account's own.
+ */
 export function projectLocation(
   account: Pick<Account, 'provider' | 'host' | 'username'>,
-  workspace: string,
+  owner: string,
   name: string
 ): string {
   return account.provider === 'bitbucket'
-    ? `${account.host}/${workspace}/${bitbucketSlug(name)}`
-    : `${account.host}/${account.username}/${name}`
+    ? `${account.host}/${owner}/${bitbucketSlug(name)}`
+    : `${account.host}/${owner || account.username}/${name}`
 }
 
 /** Whether an account can create projects: "Other" has no API. */

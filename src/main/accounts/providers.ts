@@ -1,5 +1,5 @@
 import { apiBase, mergeMethods, noreplyEmail } from '../../shared/providers'
-import { bitbucketSlug, type CreatedProject, type NewProject } from '../../shared/publish'
+import { bitbucketSlug, type CreatedProject, type NewProject, type ProjectOwner } from '../../shared/publish'
 import type {
   MergeMethod,
   NewPullRequest,
@@ -806,9 +806,86 @@ export async function allowedMergeMethods(
 export const CREATE_PERMISSION =
   'permission to create repositories (GitHub: repo, or Administration: write for a fine-grained token; GitLab: api; Bitbucket: admin:repository:bitbucket)'
 
+/** Owners listed at most. */
+export const OWNERS_MAX = 500
+
 /**
- * Creates an empty project of the token's user (Bitbucket: in `input.workspace`), nothing in it: the repository is
- * pushed to it afterwards. Its HTTPS address carries no username, so git uses the account the repository is bound to.
+ * The rows of a list asked page by page (`&page=N`), up to `max`. A page shorter than `size` is the last, unless the
+ * server says how many there are in all (Gitea's X-Total-Count: its pages may be shorter than asked).
+ */
+async function allRows(
+  provider: Provider,
+  host: string,
+  path: string,
+  size: number,
+  token: string,
+  fetchFn: FetchFn,
+  max: number
+): Promise<Json[]> {
+  let total: number | null = null
+  const counting: FetchFn = async (url, init) => {
+    const res = await fetchFn(url, init)
+    const count = res.headers?.get('x-total-count')
+    total = count && /^\d+$/.test(count) ? Number(count) : null
+    return res
+  }
+  const rows: Json[] = []
+  for (let page = 1; rows.length < max; page++) {
+    const got = items(await getJson(provider, host, path + (page > 1 ? `&page=${page}` : ''), token, counting))
+    rows.push(...got)
+    const more = total !== null ? got.length > 0 && rows.length < total : got.length >= size
+    if (!more) break
+  }
+  return rows.slice(0, max)
+}
+
+/**
+ * Where the token's user can create a project besides its own namespace: GitHub's and Gitea's organizations, and
+ * GitLab's groups where it is at least Developer (subgroups by their whole path), alphabetically; Bitbucket's
+ * workspaces (every repository is in one), in the order they come. `refused`: the server would not list them with
+ * this token (GitHub without read:org), so there are none.
+ */
+export async function listProjectOwners(
+  provider: Provider,
+  host: string,
+  token: string,
+  fetchFn: FetchFn = fetch
+): Promise<{ owners: ProjectOwner[]; refused: boolean }> {
+  if (provider === 'other') return { owners: [], refused: false }
+  if (provider === 'bitbucket') {
+    return { owners: (await bitbucketWorkspaces(host, token, fetchFn)).map((path) => ({ path })), refused: false }
+  }
+  const [path, size] =
+    provider === 'github'
+      ? ['/user/orgs?per_page=100', 100]
+      : provider === 'gitlab'
+        ? [`/groups?min_access_level=${GITLAB_DEVELOPER}&per_page=100`, 100]
+        : ['/user/orgs?limit=50', 50]
+  let rows: Json[]
+  try {
+    rows = await allRows(provider, host, path, size, token, fetchFn, OWNERS_MAX)
+  } catch (err) {
+    if (/rejected the token \(403\)/.test(err instanceof Error ? err.message : '')) return { owners: [], refused: true }
+    throw err
+  }
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const found = new Map<string, ProjectOwner>()
+  for (const r of rows) {
+    const owner: ProjectOwner =
+      provider === 'gitlab'
+        ? { path: text(r.full_path), ...(typeof r.id === 'number' ? { id: r.id } : {}) }
+        : { path: text(provider === 'github' ? r.login : r.username || r.name) }
+    if (!owner.path || (provider === 'gitlab' && owner.id === undefined) || found.has(owner.path)) continue
+    found.set(owner.path, owner)
+  }
+  const owners = [...found.values()].sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }))
+  return { owners, refused: false }
+}
+
+/**
+ * Creates an empty project, nothing in it: the repository is pushed to it afterwards. It goes to `input.owner` (an
+ * organization, a GitLab group, a Bitbucket workspace) or else to the token's user. Its HTTPS address carries no
+ * username, so git uses the account the repository is bound to.
  */
 export async function createProject(
   provider: Provider,
@@ -833,16 +910,20 @@ export async function createProject(
       const body: Json = { name: input.name, description: input.description, private: input.private, auto_init: false }
       // Whether Gitea's first push into an empty repository makes its branch the default differs between versions.
       if (provider === 'gitea' && input.branch) body.default_branch = input.branch
-      const created = await post('/user/repos', body)
+      const route = input.owner ? `/orgs/${encodeURIComponent(input.owner.path)}/repos` : '/user/repos'
+      const created = await post(route, body)
       ;[fullName, cloneUrl, webUrl] = [text(created?.full_name), text(created?.clone_url), text(created?.html_url)]
       break
     }
     case 'gitlab': {
+      // Without its id the project would go to the user's own namespace instead.
+      if (input.owner && input.owner.id === undefined) throw new Error(`GitLab group ${input.owner.path} has no id`)
       const created = await post('/projects', {
         name: input.name,
         path: input.name,
         description: input.description,
-        visibility: input.private ? 'private' : 'public'
+        visibility: input.private ? 'private' : 'public',
+        ...(input.owner ? { namespace_id: input.owner.id } : {})
       })
       ;[fullName, cloneUrl, webUrl] = [
         text(created?.path_with_namespace),
@@ -852,10 +933,11 @@ export async function createProject(
       break
     }
     case 'bitbucket': {
-      if (!input.workspace) throw new Error('Pick the Bitbucket workspace the repository goes to')
+      const workspace = input.owner?.path
+      if (!workspace) throw new Error('Pick the Bitbucket workspace the repository goes to')
       const slug = bitbucketSlug(input.name)
       // Without a project, Bitbucket puts the repository in the workspace's oldest one.
-      const created = await post(`/repositories/${encodeURIComponent(input.workspace)}/${encodeURIComponent(slug)}`, {
+      const created = await post(`/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}`, {
         scm: 'git',
         name: input.name,
         description: input.description,

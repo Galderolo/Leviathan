@@ -17,8 +17,12 @@ import { Spinner } from './common'
 
 const api = window.leviathan
 
-type Workspaces =
-  { state: 'none' } | { state: 'loading' } | { state: 'ready'; slugs: string[] } | { state: 'error'; message: string }
+/** Where the account can create a repository besides its own: its organizations, groups or Bitbucket workspaces. */
+type Owners =
+  | { state: 'none' }
+  | { state: 'loading' }
+  | { state: 'ready'; paths: string[]; refused: boolean }
+  | { state: 'error'; message: string }
 
 /** What the publish fields hold and what they make: `input` is null while something blocks Publish. */
 export interface PublishState {
@@ -26,9 +30,10 @@ export interface PublishState {
   account: Account | null
   accountId: string
   setAccountId: (id: string) => void
-  workspace: string
-  setWorkspace: (slug: string) => void
-  workspaces: Workspaces
+  /** The owner picked: one of `owners`, or '' for the account's own (never on Bitbucket). */
+  owner: string
+  setOwner: (path: string) => void
+  owners: Owners
   name: string
   setName: (name: string) => void
   nameProblem: ProjectNameProblem | null
@@ -41,7 +46,8 @@ export interface PublishState {
 
 /**
  * The choices of a publish: the accounts that can create projects (`preferred` first picked when it is one of them),
- * the workspace on Bitbucket, and a name that follows `nameFrom` (a folder) until it is edited.
+ * the owner (the account's own, an organization or group; a workspace on Bitbucket), and a name that follows
+ * `nameFrom` (a folder) until it is edited.
  */
 export function usePublishChoice(
   accounts: Account[],
@@ -55,36 +61,37 @@ export function usePublishChoice(
     ? picked
     : (usable.find((a) => a.id === preferred)?.id ?? usable[0]?.id ?? '')
   const account = usable.find((a) => a.id === accountId) ?? null
-  const [workspaces, setWorkspaces] = useState<Workspaces>({ state: 'none' })
-  const [pickedWorkspace, setWorkspace] = useState('')
+  const [owners, setOwners] = useState<Owners>({ state: 'none' })
+  const [pickedOwner, setOwner] = useState('')
   const [typedName, setTypedName] = useState<string | null>(null)
   const [description, setDescription] = useState('')
   const [isPrivate, setPrivate] = useState(true)
 
   const bitbucket = account?.provider === 'bitbucket'
-  // Workspaces are only asked of Bitbucket once the choice is in use (the Welcome form: publishing ticked).
-  const loadWorkspaces = bitbucket && enabled
+  // Owners are only asked for once the choice is in use (the Welcome form: publishing ticked).
+  const loadOwners = !!account && enabled
   useEffect(() => {
-    if (!loadWorkspaces) {
-      setWorkspaces({ state: 'none' })
+    if (!loadOwners) {
+      setOwners({ state: 'none' })
       return
     }
     let alive = true
-    setWorkspaces({ state: 'loading' })
+    setOwners({ state: 'loading' })
     api
-      .listAccountWorkspaces(accountId)
-      .then((slugs) => alive && setWorkspaces({ state: 'ready', slugs }))
-      .catch((err) => alive && setWorkspaces({ state: 'error', message: errorMessage(err) }))
+      .listAccountOwners(accountId)
+      .then((found) => alive && setOwners({ state: 'ready', paths: found.owners, refused: found.refused }))
+      .catch((err) => alive && setOwners({ state: 'error', message: errorMessage(err) }))
     return () => {
       alive = false
     }
-  }, [accountId, loadWorkspaces])
+  }, [accountId, loadOwners])
 
-  const slugs = workspaces.state === 'ready' ? workspaces.slugs : []
-  const workspace = slugs.includes(pickedWorkspace) ? pickedWorkspace : (slugs[0] ?? '')
+  // Bitbucket: one of the workspaces, the first by default. Elsewhere: the account's own ('') until another is picked.
+  const paths = owners.state === 'ready' ? owners.paths : []
+  const owner = paths.includes(pickedOwner) ? pickedOwner : bitbucket ? (paths[0] ?? '') : ''
   const name = typedName ?? projectName(nameFrom)
   const nameProblem = projectNameProblem(name.trim())
-  const blocked = !account || nameProblem !== null || (bitbucket && !workspace)
+  const blocked = !account || nameProblem !== null || (bitbucket && !owner)
   const input: PublishInput | null =
     blocked || !account
       ? null
@@ -93,16 +100,16 @@ export function usePublishChoice(
           name: name.trim(),
           description: description.trim(),
           private: isPrivate,
-          ...(bitbucket ? { workspace } : {})
+          ...(owner ? { owner } : {})
         }
   return {
     usable,
     account,
     accountId,
     setAccountId,
-    workspace,
-    setWorkspace,
-    workspaces,
+    owner,
+    setOwner,
+    owners,
     name,
     setName: setTypedName,
     nameProblem,
@@ -114,7 +121,7 @@ export function usePublishChoice(
   }
 }
 
-/** Account, workspace (Bitbucket), name, description and private: the Publish dialog's and the Welcome form's. */
+/** Account, owner (workspace on Bitbucket), name, description and private: the Publish dialog's and the Welcome form's. */
 export function PublishFields({
   publish,
   disabled,
@@ -127,8 +134,10 @@ export function PublishFields({
   nameRef?: Ref<HTMLInputElement>
 }) {
   const t = useT()
-  const { account, workspaces } = publish
+  const { account, owners } = publish
   const bitbucket = account?.provider === 'bitbucket'
+  // Elsewhere the account's own namespace comes first, under its username.
+  const choices = owners.state === 'ready' ? (bitbucket ? owners.paths : ['', ...owners.paths]) : []
   return (
     <>
       <label className="field">
@@ -141,22 +150,27 @@ export function PublishFields({
           ))}
         </select>
       </label>
-      {bitbucket && workspaces.state === 'loading' && (
+      {owners.state === 'loading' && (
         <div className="dim small">
-          <Spinner size={12} /> {t('publish.loadingWorkspaces')}
+          <Spinner size={12} /> {t(bitbucket ? 'publish.loadingWorkspaces' : 'publish.loadingOwners')}
         </div>
       )}
-      {bitbucket && workspaces.state === 'error' && <div className="publish-problem">{workspaces.message}</div>}
-      {bitbucket && workspaces.state === 'ready' && workspaces.slugs.length === 0 && (
+      {owners.state === 'error' && <div className="publish-problem">{owners.message}</div>}
+      {bitbucket && owners.state === 'ready' && owners.paths.length === 0 && (
         <div className="publish-problem">{t('publish.noWorkspaces')}</div>
       )}
-      {bitbucket && workspaces.state === 'ready' && workspaces.slugs.length > 1 && (
+      {owners.state === 'ready' && owners.refused && (
+        <div className="dim small">
+          {t(account?.provider === 'github' ? 'publish.ownersRefusedGithub' : 'publish.ownersRefused')}
+        </div>
+      )}
+      {choices.length > 1 && (
         <label className="field">
-          <span>{t('publish.workspace')}</span>
-          <select value={publish.workspace} disabled={disabled} onChange={(e) => publish.setWorkspace(e.target.value)}>
-            {workspaces.slugs.map((slug) => (
-              <option key={slug} value={slug}>
-                {slug}
+          <span>{t(bitbucket ? 'publish.workspace' : 'publish.owner')}</span>
+          <select value={publish.owner} disabled={disabled} onChange={(e) => publish.setOwner(e.target.value)}>
+            {choices.map((path) => (
+              <option key={path} value={path}>
+                {path || account?.username}
               </option>
             ))}
           </select>
@@ -177,9 +191,9 @@ export function PublishFields({
         <div className="publish-problem">{t(`publish.problem.${publish.nameProblem}`)}</div>
       ) : (
         account &&
-        (account.provider !== 'bitbucket' || publish.workspace !== '') && (
+        (account.provider !== 'bitbucket' || publish.owner !== '') && (
           <div className="dim small">
-            {t('publish.location', { where: projectLocation(account, publish.workspace, publish.name.trim()) })}
+            {t('publish.location', { where: projectLocation(account, publish.owner, publish.name.trim()) })}
           </div>
         )
       )}

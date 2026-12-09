@@ -31,6 +31,12 @@ const es: Record<keyof typeof en, string> = {
   'publish.hint': 'Crea el proyecto en tu cuenta, lo añade como origin y sube la rama, si tiene commits.',
   'publish.account': 'Cuenta',
   'publish.workspace': 'Workspace',
+  'publish.owner': 'Propietario',
+  'publish.loadingOwners': 'Cargando tus organizaciones…',
+  'publish.ownersRefusedGithub':
+    'Para publicar en tus organizaciones, vuelve a iniciar sesión con GitHub en Ajustes → Cuentas, o usa un token con read:org.',
+  'publish.ownersRefused':
+    'Para publicar en tus organizaciones o grupos, la cuenta necesita un token que pueda verlos (Ajustes → Cuentas).',
   'publish.loadingWorkspaces': 'Cargando workspaces…',
   'publish.noWorkspaces': 'Esta cuenta de Bitbucket no tiene ningún workspace donde crear el repositorio.',
   'publish.name': 'Nombre',
