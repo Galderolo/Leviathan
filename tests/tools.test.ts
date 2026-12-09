@@ -137,6 +137,28 @@ describe('external tools', () => {
     expect(readFileSync(join(dir, 'i.txt'), 'utf8')).toBe('one\n')
   })
 
+  // A batch file (code.cmd…) has cmd.exe read its arguments a second time. A file of a commit made on another system
+  // may have a double quote in its name, which Windows' own names cannot: it must not end the argument there.
+  it.runIf(process.platform === 'win32')(
+    'gives an editor started by a batch file a name with a double quote as one argument',
+    async () => {
+      const script = join(dir, '..', 'record-editor.cjs')
+      writeFileSync(
+        script,
+        `require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n')`
+      )
+      const launcher = join(dir, '..', 'editor.cmd')
+      writeFileSync(launcher, `@"${process.execPath}" "%~dp0record-editor.cjs" %*\r\n`)
+      settings.editor = `"${launcher}" --goto {file}:{line}`
+      const name = 'x" & mkdir injected & ".txt'
+
+      await openInEditor(dir, name, 3)
+
+      expect((await settledCalls()).map((line) => JSON.parse(line))).toEqual([['--goto', `${join(dir, name)}:3`]])
+      expect(existsSync(join(dir, 'injected'))).toBe(false)
+    }
+  )
+
   it('uses the editor and diff tool the repository has of its own', async () => {
     // General ones that do not exist: nothing starts on the computer running the tests either way.
     settings.editor = 'leviathan-general-editor {file}'
