@@ -335,6 +335,28 @@ test('stashes the changes and pops them back', async () => {
   expect(box.read(repo, 'new.txt')).toBe('new\n')
 })
 
+test('creates a branch from a stash, at the commit it was made on', async () => {
+  const repo = box.repo('game', { 'a.txt': 'one\n' })
+  box.write(repo, { 'a.txt': 'mine\n', 'new.txt': 'new\n' })
+  box.git(repo, 'stash', 'push', '--include-untracked', '-q', '-m', 'work')
+  const base = box.git(repo, 'rev-parse', 'HEAD')
+  box.write(repo, { 'a.txt': 'later\n' })
+  box.git(repo, 'commit', '-qam', 'later')
+  await open(repo)
+
+  await page.locator('.graph-row.row-stash').click({ button: 'right' })
+  await menuItem('Create branch from stash…').click()
+  await page.locator('.modal input').first().fill('from-stash')
+  await page.locator('.modal .btn-primary').click()
+
+  await expect.poll(() => box.branch(repo)).toBe('from-stash')
+  // While git drops the stash, refs/stash is half gone and git fails to list it: poll for an answer, not an error.
+  await expect.poll(() => stashList(repo)).toBe('')
+  expect(box.git(repo, 'rev-parse', 'HEAD')).toBe(base)
+  expect(box.read(repo, 'a.txt')).toBe('mine\n')
+  expect(box.read(repo, 'new.txt')).toBe('new\n')
+})
+
 test('undoes discarding changes and stashing them, and redoes them', async () => {
   const repo = box.repo('game', { 'a.txt': 'one\n' })
   box.write(repo, { 'a.txt': 'mine\n', 'new.txt': 'new\n' })
