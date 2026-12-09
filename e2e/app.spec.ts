@@ -1221,6 +1221,65 @@ test('an account without an API cannot publish a repository', async () => {
   await expect(form.getByText('Also publish to an account')).toHaveCount(0)
 })
 
+test("publishes a repository to one of the account's organizations", async () => {
+  test.skip(process.platform === 'linux' && !!process.env.CI, 'no keyring for the account token')
+  // GitHub's API is a stub in the main process; the "created" project is a local bare repository.
+  const bare = join(box.root, 'studio-game.git')
+  box.git(box.root, 'init', '-q', '--bare', '-b', 'main', bare)
+  const repo = box.repo('game', { 'a.txt': 'one\n' })
+  await open(repo)
+  await app!.evaluate((_, cloneUrl) => {
+    const api = 'https://api.github.com'
+    const calls: string[] = []
+    const g = globalThis as Record<string, unknown>
+    g.__calls = calls
+    g.__orgsRefused = true
+    globalThis.fetch = (async (url: string, init: { method?: string } = {}) => {
+      const method = init.method ?? 'GET'
+      calls.push(`${method} ${url}`)
+      let status = 200
+      let body: unknown
+      if (method === 'GET' && url === `${api}/user`) body = { login: 'ana', id: 5, name: 'Ana' }
+      else if (method === 'GET' && url === `${api}/user/orgs?per_page=100`) {
+        if (g.__orgsRefused) status = 403
+        body = g.__orgsRefused ? { message: 'Missing scope' } : [{ login: 'studio' }]
+      } else if (method === 'POST' && url === `${api}/orgs/studio/repos`) {
+        status = 201
+        body = { full_name: 'studio/game', clone_url: cloneUrl, html_url: 'https://github.com/studio/game' }
+      } else status = 404
+      return { ok: status < 400, status, headers: { get: () => null }, json: async () => body ?? {} }
+    }) as unknown as typeof fetch
+  }, bare)
+  await page.evaluate(() => window.leviathan.addAccount({ provider: 'github', host: 'github.com', token: 'fake' }))
+  await page.evaluate(() => location.reload())
+
+  // An account signed in before read:org: only its own namespace, and how to get the organizations.
+  const dialog = page.locator('.publish-modal')
+  const owner = dialog.locator('.field', { hasText: 'Owner' }).locator('select')
+  await toolbarButton('Push').click()
+  await expect(dialog).toContainText('sign in to GitHub again in Settings → Accounts')
+  await expect(owner).toHaveCount(0)
+  await expect(dialog).toContainText('github.com/ana/game')
+  await page.keyboard.press('Escape')
+
+  await app!.evaluate(() => ((globalThis as Record<string, unknown>).__orgsRefused = false))
+  await toolbarButton('Push').click()
+  await expect(owner).toHaveValue('')
+  expect(await owner.locator('option').allTextContents()).toEqual(['ana', 'studio'])
+  await owner.selectOption('studio')
+  await expect(dialog).toContainText('github.com/studio/game')
+  await expect(dialog).not.toContainText('sign in to GitHub again')
+  await dialog.locator('.btn-primary').click()
+  await expect(dialog).toHaveCount(0)
+
+  const calls = () => app!.evaluate(() => (globalThis as Record<string, unknown>).__calls as string[])
+  expect(await calls()).toContain('POST https://api.github.com/orgs/studio/repos')
+  expect(await calls()).not.toContain('POST https://api.github.com/user/repos')
+  expect(box.git(repo, 'remote', 'get-url', 'origin').trim()).toBe(bare)
+  // The branch is pushed to it.
+  await expect.poll(() => spawnSync('git', ['rev-parse', 'main'], { cwd: bare, env: box.env }).status).toBe(0)
+})
+
 test('creates a repository from the Welcome screen, with no publish option without an account that has an API', async () => {
   await open()
   await page.locator('.welcome-card', { hasText: 'New repository' }).click()

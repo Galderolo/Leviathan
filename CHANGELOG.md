@@ -7,6 +7,7 @@ All notable changes to Leviathan are documented here. The format is based on [Ke
 ### Added
 
 - **A branch from a stash**: *Create branch from stash…* in a stash's menu makes a branch at the commit the stash was made on, checks it out and brings the stash back there (what was staged in it staged again), then deletes it. Its changes apply without conflicts however far the branch moved since. Uncommitted changes in the way can be stashed or taken along, as for a merge, and Undo takes it all back in one step.
+- **Publishing to an organization or group**: *Publish repository* and the publish part of *New repository* have an *Owner* field: your own account, or one of your organizations (GitHub, Gitea) or groups (GitLab, subgroups by their whole path, those where you are at least Developer). The address under the name follows it. Bitbucket keeps its *Workspace* field. Signing in with GitHub now also asks for `read:org`, to list your organizations: an account signed in before shows only itself, with a note to sign in again (or to use a token with `read:org`).
 
 ## [0.25.1] - 2026-12-09
 
