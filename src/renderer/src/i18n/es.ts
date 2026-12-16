@@ -597,7 +597,7 @@ const es: Record<keyof typeof en, string> = {
   'accounts.renewed': 'Cuenta {name} actualizada con el token nuevo',
   'auth.title': 'Vuelve a iniciar sesión en {host}',
   'auth.rejected':
-    '{host} ya no acepta el token de {account}: se revocó o caducó. GitHub, por ejemplo, guarda diez inicios de sesión por cuenta y app, y volver a iniciar sesión (aquí o en otro PC) revoca el más antiguo. Inicia sesión otra vez para tener un token nuevo.',
+    '{host} ya no acepta el token de {account}: se revocó o caducó. Inicia sesión otra vez para tener un token nuevo.',
   'auth.unreadable':
     'El token de {account} ya no se puede leer en este PC ({reason}). Inicia sesión otra vez para guardar uno nuevo.',
   'auth.missing': 'git no tenía ningún token de {account} que enviar. Inicia sesión otra vez para guardar uno.',

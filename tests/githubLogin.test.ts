@@ -27,6 +27,10 @@ let authorized = false
 let codeGate: Promise<void> | null = null
 let pollInterval = 0
 let polls = 0
+/** What GitHub adds to a token that expires (an app with expiring tokens), and its answer to a renewal. */
+let expiring: Record<string, unknown> = {}
+let renewed: Record<string, unknown> = {}
+let renewals: Record<string, string>[] = []
 vi.stubGlobal('fetch', async (url: string, init?: { headers?: Record<string, string>; body?: string }) => {
   const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
   if (url === 'https://github.com/login/device/code') {
@@ -40,8 +44,14 @@ vi.stubGlobal('fetch', async (url: string, init?: { headers?: Record<string, str
     })
   }
   if (url === 'https://github.com/login/oauth/access_token') {
+    const form = Object.fromEntries(new URLSearchParams(init?.body))
+    if (form.grant_type === 'refresh_token') {
+      renewals.push(form)
+      if (typeof renewed.access_token === 'string') currentToken = renewed.access_token
+      return json(renewed)
+    }
     polls++
-    return json(authorized ? { access_token: currentToken } : { error: 'authorization_pending' })
+    return json(authorized ? { access_token: currentToken, ...expiring } : { error: 'authorization_pending' })
   }
   lastAuth = init?.headers?.Authorization
   if (url.startsWith('https://api.github.com/user/repos')) return json([])
@@ -52,6 +62,7 @@ vi.stubGlobal('fetch', async (url: string, init?: { headers?: Record<string, str
 })
 
 const accounts = await import('../src/main/accounts')
+const { GITHUB_CLIENT_ID } = await import('../src/shared/providers')
 
 beforeEach(() => {
   authorized = false
@@ -59,6 +70,9 @@ beforeEach(() => {
   pollInterval = 0
   polls = 0
   currentToken = TOKEN
+  expiring = {}
+  renewed = {}
+  renewals = []
   for (const a of accounts.listAccounts()) accounts.removeAccount(a.id)
 })
 afterAll(() => rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
@@ -131,6 +145,31 @@ describe('signing in to GitHub from the browser', () => {
     await expect(finishing).rejects.toThrow(/cancelled/i)
     expect(Date.now() - cancelledAt).toBeLessThan(500)
     expect(polls).toBe(0)
+  })
+
+  it('renews a token that expires before using it, and keeps the renewed one', async () => {
+    // Expires within the renewal margin: the next use renews it.
+    expiring = { expires_in: 60, refresh_token: 'ghr_first', refresh_token_expires_in: 15897600 }
+    authorized = true
+    await accounts.startGitHubLogin()
+    const account = await accounts.finishGitHubLogin()
+    renewed = { access_token: 'gho_renewed', expires_in: 28800, refresh_token: 'ghr_second' }
+    await accounts.listAccountRepos(account.id)
+    expect(lastAuth).toBe('Bearer gho_renewed')
+    expect(renewals).toEqual([{ client_id: GITHUB_CLIENT_ID, grant_type: 'refresh_token', refresh_token: 'ghr_first' }])
+    await accounts.listAccountRepos(account.id)
+    expect(renewals).toHaveLength(1)
+    expect(lastAuth).toBe('Bearer gho_renewed')
+  })
+
+  it('a renewal GitHub refuses is the server refusing the token, not a token unreadable here', async () => {
+    expiring = { expires_in: 60, refresh_token: 'ghr_revoked' }
+    authorized = true
+    await accounts.startGitHubLogin()
+    const account = await accounts.finishGitHubLogin()
+    renewed = { error: 'bad_refresh_token' }
+    await expect(accounts.listAccountRepos(account.id)).rejects.toThrow(/sign in again/)
+    expect(await accounts.accountTokenState(account.id)).toEqual({ readable: true, reason: null })
   })
 
   it('cannot finish without starting', async () => {

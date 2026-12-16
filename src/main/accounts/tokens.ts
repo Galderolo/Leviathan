@@ -7,7 +7,7 @@ const MARGIN_MS = 5 * 60 * 1000
 export type Renew = (account: Account, refreshToken: string) => Promise<Renewal & { accessToken: string }>
 
 /**
- * An account's token, renewed first when it expires soon (GitLab sign-in). GitLab replaces the renewal token on
+ * An account's token, renewed first when it expires soon (GitLab and GitHub sign-ins). Both replace the renewal token on
  * each renewal, so one renewal at a time per account: callers asking meanwhile share it.
  */
 export class TokenSource {
