@@ -11,7 +11,7 @@ export interface Cipher {
   decrypt(data: Buffer): Promise<{ text: string; reseal: boolean }>
 }
 
-/** What renews an access token that expires (GitLab sign-in). */
+/** What renews an access token that expires (GitLab sign-in; GitHub sign-in when the app's tokens expire). */
 export interface Renewal {
   refreshToken: string
   /** When the access token expires, unix milliseconds. */

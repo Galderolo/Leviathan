@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pollDeviceFlow, startDeviceFlow, type DeviceCode } from '../src/main/accounts/oauth'
+import { pollDeviceFlow, refreshGitHubTokens, startDeviceFlow, type DeviceCode } from '../src/main/accounts/oauth'
 import type { FetchFn } from '../src/main/accounts/providers'
 
 const CLIENT = 'client-id'
@@ -51,14 +51,32 @@ describe('pollDeviceFlow', () => {
       { error: 'authorization_pending' },
       { access_token: TOKEN, token_type: 'bearer', scope: 'repo,read:user' }
     ])
-    const token = await pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async (ms) => void waits.push(ms) })
-    expect(token).toBe(TOKEN)
+    const signedIn = await pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async (ms) => void waits.push(ms) })
+    expect(signedIn).toEqual({ accessToken: TOKEN, renewal: null })
     expect(waits).toEqual([5000, 5000, 10000, 10000])
     expect(calls[0].url).toBe('https://github.com/login/oauth/access_token')
     expect(calls[0].body).toEqual({
       client_id: CLIENT,
       device_code: 'dev-123',
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
+    })
+  })
+
+  it('keeps what renews a token that expires (an app with expiring tokens: eight hours)', async () => {
+    const { fn } = scripted([
+      {
+        access_token: TOKEN,
+        expires_in: 28800,
+        refresh_token: 'ghr_renewal',
+        refresh_token_expires_in: 15897600,
+        token_type: 'bearer',
+        scope: 'repo'
+      }
+    ])
+    const now = 1_000_000
+    expect(await pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async () => {}, now: () => now })).toEqual({
+      accessToken: TOKEN,
+      renewal: { refreshToken: 'ghr_renewal', expiresAt: now + 28800 * 1000 }
     })
   })
 
@@ -91,7 +109,7 @@ describe('pollDeviceFlow', () => {
       () => ({ ok: true, status: 200, json: async () => ({ access_token: TOKEN }) })
     ]
     const fn: FetchFn = async () => answers.shift()!()
-    expect(await pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async () => {} })).toBe(TOKEN)
+    expect((await pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async () => {} })).accessToken).toBe(TOKEN)
   })
 
   it('says when GitHub cannot be reached', async () => {
@@ -100,6 +118,31 @@ describe('pollDeviceFlow', () => {
     }
     await expect(pollDeviceFlow(CLIENT, code, { fetchFn: fn, sleep: async () => {} })).rejects.toThrow(
       /Could not reach GitHub/
+    )
+  })
+})
+
+describe('refreshGitHubTokens', () => {
+  it('trades the renewal token for a new pair, without a client secret', async () => {
+    const { fn, calls } = scripted([
+      { access_token: 'gho_new', expires_in: 28800, refresh_token: 'ghr_new', refresh_token_expires_in: 15897600 }
+    ])
+    const now = 2_000_000
+    expect(await refreshGitHubTokens({ clientId: CLIENT, refreshToken: 'ghr_old' }, fn, now)).toEqual({
+      accessToken: 'gho_new',
+      refreshToken: 'ghr_new',
+      expiresAt: now + 28800 * 1000
+    })
+    expect(calls[0].url).toBe('https://github.com/login/oauth/access_token')
+    expect(calls[0].body).toEqual({ client_id: CLIENT, grant_type: 'refresh_token', refresh_token: 'ghr_old' })
+  })
+
+  it('asks to sign in again when GitHub no longer accepts the renewal token', async () => {
+    const { fn } = scripted([
+      { error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' }
+    ])
+    await expect(refreshGitHubTokens({ clientId: CLIENT, refreshToken: 'ghr_old' }, fn)).rejects.toThrow(
+      'The GitHub sign-in has expired or was revoked: sign in again (Settings → Accounts).'
     )
   })
 })

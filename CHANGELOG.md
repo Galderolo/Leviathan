@@ -9,6 +9,10 @@ All notable changes to Leviathan are documented here. The format is based on [Ke
 - **A branch from a stash**: *Create branch from stash…* in a stash's menu makes a branch at the commit the stash was made on, checks it out and brings the stash back there (what was staged in it staged again), then deletes it. Its changes apply without conflicts however far the branch moved since. Uncommitted changes in the way can be stashed or taken along, as for a merge, and Undo takes it all back in one step.
 - **Publishing to an organization or group**: *Publish repository* and the publish part of *New repository* have an *Owner* field: your own account, or one of your organizations (GitHub, Gitea) or groups (GitLab, subgroups by their whole path, those where you are at least Developer). The address under the name follows it. Bitbucket keeps its *Workspace* field. Signing in with GitHub now also asks for `read:org`, to list your organizations: an account signed in before shows only itself, with a note to sign in again (or to use a token with `read:org`).
 
+### Fixed
+
+- **Signing in with GitHub lasts**: GitHub refused the token of a GitHub sign-in after eight hours ("Invalid username or token"), so it had to be signed in again every day. The app's tokens expire after eight hours and come with a token to renew them, which was thrown away: it is now kept (encrypted, like the access token) and the token renewed before it expires, as GitLab sign-ins already were. An account signed in before needs one last sign-in; after that it is renewed on its own, unless the app goes six months unused. The *Sign in again* dialog no longer blames GitHub's limit of ten sign-ins, which was not the cause, and a renewal the server refuses says the token is no longer accepted instead of that it cannot be read on this computer.
+
 ## [0.25.1] - 2026-12-09
 
 ### Security

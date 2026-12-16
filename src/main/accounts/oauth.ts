@@ -1,4 +1,5 @@
 import type { FetchFn } from './providers'
+import type { Renewal } from './store'
 
 /** What the user needs to authorize the app, and what the app polls with. */
 export interface DeviceCode {
@@ -56,6 +57,18 @@ export async function startDeviceFlow(clientId: string, scope: string, fetchFn: 
   }
 }
 
+/** A token GitHub issued, and what renews it when the app's tokens expire (eight hours); null when they do not. */
+export interface GitHubSignIn {
+  accessToken: string
+  renewal: Renewal | null
+}
+
+/** What renews a token in GitHub's answer: none for an app whose tokens do not expire. */
+function renewalOf(body: Record<string, unknown>, now: number): Renewal | null {
+  if (typeof body.refresh_token !== 'string' || !body.refresh_token || !Number(body.expires_in)) return null
+  return { refreshToken: body.refresh_token, expiresAt: now + Number(body.expires_in) * 1000 }
+}
+
 /**
  * Waits for the user to authorize the code in the browser and returns the
  * access token. Polls at GitHub's pace (slower when it says so) until the code
@@ -64,8 +77,13 @@ export async function startDeviceFlow(clientId: string, scope: string, fetchFn: 
 export async function pollDeviceFlow(
   clientId: string,
   code: DeviceCode,
-  opts: { fetchFn?: FetchFn; sleep?: (ms: number) => Promise<void>; signal?: AbortSignal } = {}
-): Promise<string> {
+  opts: {
+    fetchFn?: FetchFn
+    sleep?: (ms: number) => Promise<void>
+    signal?: AbortSignal
+    now?: () => number
+  } = {}
+): Promise<GitHubSignIn> {
   const fetchFn = opts.fetchFn ?? fetch
   const cancelled = () => new Error('Sign-in cancelled')
   // Waits between polls, cut short by a cancel.
@@ -106,7 +124,9 @@ export async function pollDeviceFlow(
     }
     failures = 0
     if (opts.signal?.aborted) throw cancelled()
-    if (typeof body.access_token === 'string' && body.access_token) return body.access_token
+    if (typeof body.access_token === 'string' && body.access_token) {
+      return { accessToken: body.access_token, renewal: renewalOf(body, (opts.now ?? Date.now)()) }
+    }
     switch (body.error) {
       case 'authorization_pending':
         continue
@@ -121,4 +141,28 @@ export async function pollDeviceFlow(
         throw new Error(`GitHub refused the sign-in (${String(body.error ?? 'unknown error')})`)
     }
   }
+}
+
+/**
+ * A new token and renewal token in exchange for the renewal token, before the token expires. A token from the device
+ * flow needs no client secret for it. GitHub's renewal tokens are used once: the old pair stops working.
+ */
+export async function refreshGitHubTokens(
+  opts: { clientId: string; refreshToken: string },
+  fetchFn: FetchFn = fetch,
+  now = Date.now()
+): Promise<Renewal & { accessToken: string }> {
+  const body = await post(
+    '/login/oauth/access_token',
+    { client_id: opts.clientId, grant_type: 'refresh_token', refresh_token: opts.refreshToken },
+    fetchFn
+  )
+  const renewal = renewalOf(body, now)
+  if (typeof body.access_token !== 'string' || !body.access_token || !renewal) {
+    if (body.error === 'bad_refresh_token') {
+      throw new Error('The GitHub sign-in has expired or was revoked: sign in again (Settings → Accounts).')
+    }
+    throw new Error(`GitHub did not renew the sign-in (${String(body.error ?? 'no token')})`)
+  }
+  return { accessToken: body.access_token, ...renewal }
 }

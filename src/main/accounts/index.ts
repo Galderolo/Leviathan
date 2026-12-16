@@ -51,7 +51,7 @@ import {
 import { AccountStore, type Cipher, type Renewal } from './store'
 import { TokenSource } from './tokens'
 import { authorizeUrl, codeChallenge, exchangeCode, newSignIn, refreshTokens, waitForRedirect } from './gitlabOAuth'
-import { pollDeviceFlow, startDeviceFlow, type DeviceCode } from './oauth'
+import { pollDeviceFlow, refreshGitHubTokens, startDeviceFlow, type DeviceCode } from './oauth'
 
 const cipher: Cipher = {
   // On Linux without a keyring Electron falls back to "basic_text", which only obfuscates: treat as unavailable.
@@ -72,13 +72,15 @@ function accounts(): AccountStore {
   return store
 }
 
-// Only GitLab sign-ins have tokens that expire.
+// Tokens that expire: GitLab sign-ins (two hours) and GitHub sign-ins when the app's tokens expire (eight hours).
 let tokens: TokenSource | null = null
 
 /** An account's token, renewed first when it is about to expire. */
 function freshToken(id: string): Promise<string | null> {
   tokens ??= new TokenSource(accounts(), (account, refreshToken) =>
-    refreshTokens({ host: account.host, clientId: GITLAB_CLIENT_ID, refreshToken })
+    account.provider === 'github'
+      ? refreshGitHubTokens({ clientId: GITHUB_CLIENT_ID, refreshToken })
+      : refreshTokens({ host: account.host, clientId: GITLAB_CLIENT_ID, refreshToken })
   )
   return tokens.token(id)
 }
@@ -112,7 +114,9 @@ export function listAccounts(): Account[] {
  */
 export async function accountTokenState(id: string): Promise<{ readable: boolean; reason: string | null }> {
   const token = await freshToken(id).catch(() => null)
-  return token ? { readable: true, reason: null } : { readable: false, reason: accounts().unreadable(id) }
+  // A renewal the server refused leaves a token that reads here but is no longer taken there.
+  if (token || (await accounts().token(id))) return { readable: true, reason: null }
+  return { readable: false, reason: accounts().unreadable(id) }
 }
 
 function normaliseHost(host: string): string {
@@ -132,7 +136,7 @@ export async function addAccount(input: {
   username?: string
   name?: string
   email?: string
-  /** For a token that expires (GitLab sign-in). */
+  /** For a token that expires (GitLab sign-in, GitHub sign-in when the app's tokens expire). */
   renewal?: Renewal
 }): Promise<Account> {
   const host = normaliseHost(input.host)
@@ -444,8 +448,15 @@ export async function finishGitHubLogin(): Promise<Account> {
   const current = login
   if (!current?.code) throw new Error('No sign-in in progress')
   try {
-    const token = await pollDeviceFlow(GITHUB_CLIENT_ID, current.code, { signal: current.controller.signal })
-    return await addAccount({ provider: 'github', host: 'github.com', token })
+    const { accessToken, renewal } = await pollDeviceFlow(GITHUB_CLIENT_ID, current.code, {
+      signal: current.controller.signal
+    })
+    return await addAccount({
+      provider: 'github',
+      host: 'github.com',
+      token: accessToken,
+      renewal: renewal ?? undefined
+    })
   } finally {
     if (login === current) login = null
   }
