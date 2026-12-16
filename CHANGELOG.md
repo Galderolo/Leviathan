@@ -4,6 +4,10 @@ All notable changes to Leviathan are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop notifications** while Leviathan is not the active window: a fetch, pull, push or clone you started that took 10 seconds or more has finished (or failed, with git's reason, or stopped for conflicts); the remote branch your current branch tracks got new commits ("origin/main has 3 new commits"); a new pull request was opened. The last two come from the background fetch, and the pull requests already open when a repository is opened are not announced. A click brings Leviathan to the front on the repository's tab, with the pull request's review open or the remote branch selected in the graph. Settings → General turns each kind on or off (all on).
+
 ## [0.26.0] - 2026-12-16
 
 ### Added

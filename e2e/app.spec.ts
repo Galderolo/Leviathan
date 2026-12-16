@@ -131,6 +131,40 @@ test('marks the tabs whose repository has commits to pull or to push', async () 
   await expect(toolTab.locator('.ab-badge')).toHaveCount(0)
 })
 
+test('tells of new commits on the tracked branch after a background fetch, and its click shows the branch', async () => {
+  const origin = join(box.root, 'origin.git')
+  box.git(box.root, 'init', '-q', '--bare', '-b', 'main', origin)
+  const game = box.repo('game', { 'a.txt': 'one\n' })
+  box.git(game, 'remote', 'add', 'origin', origin)
+  box.git(game, 'push', '-q', '-u', 'origin', 'main')
+  const other = join(box.root, 'other')
+  box.git(box.root, 'clone', '-q', origin, other)
+  for (const name of ['second', 'third']) {
+    box.write(other, { [`${name}.txt`]: 'theirs\n' })
+    box.git(other, 'add', '.')
+    box.git(other, 'commit', '-qm', name)
+  }
+  box.git(other, 'push', '-q')
+  // The window runs in the background: never focused, so it notifies; the notices are recorded, not shown.
+  ;({ app, page } = await launch(box, [game], { autoFetchMinutes: 1 }))
+
+  type Notice = { title: string; body: string; target: { repo: string; kind: string; name?: string } }
+  const notices = () =>
+    app!.evaluate(() => (globalThis as { leviathanNotices?: Notice[] }).leviathanNotices ?? [])
+  await expect.poll(async () => (await notices()).map((n) => n.body), { timeout: 20_000 }).toEqual([
+    'origin/main has 2 new commits'
+  ])
+  const [notice] = await notices()
+  expect(notice).toMatchObject({ title: 'game', target: { kind: 'ref', name: 'origin/main' } })
+
+  // The click, as the main process passes it on: the remote branch is selected in the graph.
+  await expect(commitRows().filter({ hasText: 'third' })).not.toHaveClass(/selected/)
+  await app!.evaluate(({ BrowserWindow }, target) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('leviathan:notice-click', target)
+  }, notice.target)
+  await expect(commitRows().filter({ hasText: 'third' })).toHaveClass(/selected/)
+})
+
 test('says what the mark of a branch whose remote branch was deleted means', async () => {
   const origin = join(box.root, 'origin.git')
   box.git(box.root, 'init', '-q', '--bare', '-b', 'main', origin)
