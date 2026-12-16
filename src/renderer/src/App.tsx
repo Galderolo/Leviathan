@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   autoFetchTick,
+  openNoticeTarget,
   closeDiff,
   closeCompare,
   closeReflog,
@@ -81,6 +82,7 @@ export function App() {
     const offProgress = api.onProgress((e) => handleProgress(e.repo, e.line))
     const offOpenFolder = api.onOpenFolder((folder) => void openFromCommandLine(folder))
     const offAskpass = api.onAskpass((e) => void handleAskpass(e))
+    const offNotice = api.onNoticeClick((target) => openNoticeTarget(target))
     const offUpdate = api.onUpdate((update) => {
       const before = useStore.getState().update
       useStore.setState({ update })
@@ -108,6 +110,7 @@ export function App() {
       offAskpass()
       offUpdate()
       offOpenFolder()
+      offNotice()
       window.clearInterval(fetchTimer)
       window.clearTimeout(firstFetch)
       window.removeEventListener('focus', onFocus)

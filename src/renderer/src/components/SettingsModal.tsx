@@ -108,6 +108,13 @@ export function SettingsModal() {
   )
 }
 
+/** The desktop notifications that can be turned off, with their labels. */
+const NOTICE_SETTINGS = [
+  ['notifyOperations', 'settings.notifyOperations'],
+  ['notifyCommits', 'settings.notifyCommits'],
+  ['notifyPullRequests', 'settings.notifyPullRequests']
+] as const
+
 function GeneralSettings() {
   const t = useT()
   const settings = useStore((s) => s.settings)
@@ -174,6 +181,20 @@ function GeneralSettings() {
           {t('settings.avatarsShow')}
         </label>
         <div className="dim small">{t('settings.avatarsHint')}</div>
+      </div>
+      <div className="field">
+        <span>{t('settings.notifications')}</span>
+        {NOTICE_SETTINGS.map(([key, label]) => (
+          <label key={key} className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={settings[key]}
+              onChange={(e) => void saveSettings({ [key]: e.target.checked })}
+            />
+            {t(label)}
+          </label>
+        ))}
+        <div className="dim small">{t('settings.notificationsHint')}</div>
       </div>
       <SigningChoice repo={null} />
     </>

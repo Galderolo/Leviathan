@@ -319,6 +319,12 @@ export interface Settings {
   recentIdentities: { name: string; email: string }[]
   /** Show authors' pictures (from GitHub and Gravatar), which asks those services about each author's email. */
   avatars: boolean
+  /** Desktop notifications, while no Leviathan window is focused: long operations the user started... */
+  notifyOperations: boolean
+  /** ...new commits on the remote branch the current branch tracks (background fetch)... */
+  notifyCommits: boolean
+  /** ...and new pull requests (background fetch). */
+  notifyPullRequests: boolean
   window?: { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 }
 
@@ -344,7 +350,10 @@ export const DEFAULT_SETTINGS: Settings = {
   repoAccounts: {},
   repoSettings: {},
   recentIdentities: [],
-  avatars: false
+  avatars: false,
+  notifyOperations: true,
+  notifyCommits: true,
+  notifyPullRequests: true
 }
 
 /** The settings a repository can have a value of its own for. */
