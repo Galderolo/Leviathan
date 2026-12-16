@@ -9,6 +9,7 @@ import {
   IPC_OPEN_FOLDER,
   IPC_TERMINAL_DATA,
   IPC_TERMINAL_EXIT,
+  IPC_NOTICE_CLICK,
   type LeviathanApi,
   type IpcResult,
   type TerminalData,
@@ -16,6 +17,7 @@ import {
 } from '../shared/api'
 import type { AskpassRequest, ProgressEvent, RepoChangedEvent } from '../shared/types'
 import type { UpdateState } from '../shared/updates'
+import type { NoticeTarget } from '../shared/notifications'
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, payload: T) => cb(payload)
@@ -31,7 +33,8 @@ const api: Record<string, unknown> = {
   onUpdate: (cb: (state: UpdateState) => void) => subscribe(IPC_UPDATE, cb),
   onOpenFolder: (cb: (folder: string) => void) => subscribe(IPC_OPEN_FOLDER, cb),
   onTerminalData: (cb: (e: TerminalData) => void) => subscribe(IPC_TERMINAL_DATA, cb),
-  onTerminalExit: (cb: (e: TerminalExit) => void) => subscribe(IPC_TERMINAL_EXIT, cb)
+  onTerminalExit: (cb: (e: TerminalExit) => void) => subscribe(IPC_TERMINAL_EXIT, cb),
+  onNoticeClick: (cb: (target: NoticeTarget) => void) => subscribe(IPC_NOTICE_CLICK, cb)
 }
 
 for (const method of API_METHODS) {
