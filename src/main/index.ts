@@ -23,6 +23,9 @@ if (backgroundWindow) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 }
 
+// Windows shows notifications under the app's id: the one the installers give its shortcuts.
+if (process.platform === 'win32') app.setAppUserModelId('org.leviathan.app')
+
 // One window per profile: `leviathan <folder>` while it runs opens the folder there, in a new tab.
 const primary = app.requestSingleInstanceLock()
 if (!primary) app.quit()

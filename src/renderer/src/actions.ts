@@ -73,6 +73,8 @@ import {
 } from './store'
 import { choiceDialog, confirmDialog, copyText, errorMessage, formDialog, promptText, toast } from './ui'
 import { basename } from './utils'
+import { noticeCommits, noticeOp, noticePullRequests } from './notify'
+import type { NoticeTarget } from '../../shared/notifications'
 
 const api = window.leviathan
 
@@ -308,14 +310,17 @@ export async function cloneRepository(
   recurseSubmodules = true
 ): Promise<boolean> {
   useStore.setState({ cloneProgress: t('clone.cloning') })
+  const startedAt = Date.now()
   try {
     const { path, submoduleError, bindError } = await api.cloneRepo(url, dest, accountId, recurseSubmodules)
+    noticeOp(path, 'clone', { ok: true }, Date.now() - startedAt)
     toast('success', t('toast.cloned'))
     if (bindError) toast('error', t('toast.accountNotBound', { error: bindError }))
     if (submoduleError) toast('error', t('toast.submodulesNotCloned', { error: submoduleError }))
     await openRepository(path, tabId)
     return true
   } catch (err) {
+    noticeOp(null, 'clone', { error: errorMessage(err) }, Date.now() - startedAt)
     toast('error', errorMessage(err))
     return false
   } finally {
@@ -497,13 +502,17 @@ export async function askCommitIdentity(path: string): Promise<void> {
 
 const prSeq: Record<string, number> = {}
 
-/** Loads the open pull requests, when an account can reach the repository's remote. */
-export async function loadPullRequests(path: string): Promise<void> {
+/**
+ * Loads the open pull requests, when an account can reach the repository's remote. `announce` (after a background
+ * fetch): new ones since the first list are told on the desktop.
+ */
+export async function loadPullRequests(path: string, opts: { announce?: boolean } = {}): Promise<void> {
   const seq = (prSeq[path] = (prSeq[path] ?? 0) + 1)
   try {
     const result = await api.getPullRequests(path)
     if (prSeq[path] !== seq) return
     patchRepo(path, { pullRequests: result && { ...result, error: null } })
+    if (result) noticePullRequests(path, result.items, !!opts.announce)
   } catch (err) {
     if (prSeq[path] !== seq) return
     patchRepo(path, (r) => ({
@@ -544,6 +553,21 @@ export async function closePullRequest(path: string, pr: PullRequest): Promise<v
 /** Opens a pull request's review in the center panel: its files and their diff, and its conversation. */
 export function openReview(path: string, pr: PullRequest): void {
   patchRepo(path, { review: pr, fileView: null, diff: null, compare: null })
+}
+
+/** A click on a desktop notification: the repository's tab, and the pull request or the remote branch it told of. */
+export function openNoticeTarget(target: NoticeTarget): void {
+  const tab = useStore.getState().tabs.find((x) => x.path === target.repo)
+  if (!tab) return
+  setActiveTab(tab.id)
+  const view = getRepo(target.repo)
+  if (target.kind === 'pr') {
+    const pr = view?.pullRequests?.items.find((p) => p.url === target.url)
+    if (pr) openReview(target.repo, pr)
+  } else if (target.kind === 'ref') {
+    const ref = view?.state?.refs.find((r) => r.type === 'remote' && r.name === target.name)
+    if (ref) selectRef(target.repo, ref)
+  }
 }
 
 export function closeReview(path: string): void {
@@ -1268,20 +1292,27 @@ async function runOp(
 ): Promise<boolean> {
   if (opts.busy) patchRepo(path, { busy: opts.busy, progress: null })
   const before = getRepo(path)?.state?.operation ?? null
+  // Network work the user started: told on the desktop when it takes long (only git's time, not the wait before).
+  const noticed = opts.busy === 'fetch' || opts.busy === 'pull' || opts.busy === 'push' ? opts.busy : null
+  let startedAt = Date.now()
   try {
     // Busy marks network work: it starts once a background fetch of the repository is over.
     if (opts.busy) await backgroundFetches.idle(path)
+    startedAt = Date.now()
     if (opts.undo) {
       const { label, mode, paths, stashes } = opts.undo
       await recordUndo(path, label, mode ?? 'keep', fn, paths, stashes ?? true)
     } else await fn()
     if (opts.success) toast('success', opts.success)
+    if (noticed) noticeOp(path, noticed, { ok: true }, Date.now() - startedAt)
     return true
   } catch (err) {
+    const ms = Date.now() - startedAt
     // A merge, rebase, cherry-pick or revert that stopped for conflicts has not failed: the banner takes over
     // (git's own message mentions commands the app does not offer).
     const after = await api.getState(path).catch(() => null)
     const stopped = stoppedOperation(before, after)
+    if (noticed) noticeOp(path, noticed, stopped?.conflicts ? { conflicts: true } : { error: errorMessage(err) }, ms)
     if (stopped?.conflicts) toast('info', t('toast.stoppedForConflicts'))
     else if (opts.quiet?.(err, after)) {
       // the caller says what happened
@@ -1333,10 +1364,13 @@ export async function fetchInBackground(path: string): Promise<void> {
   await backgroundFetches.run(path, async () => {
     patchRepo(path, { lastFetchAt: Date.now() })
     try {
+      const before = getRepo(path)?.state?.head
       await api.fetch(path, true)
       patchRepo(path, { lastFetchError: null })
       await refreshRepo(path)
-      void loadPullRequests(path)
+      const after = getRepo(path)?.state?.head
+      if (before && after) noticeCommits(path, before, after)
+      void loadPullRequests(path, { announce: true })
       void loadLfsLocks(path, false)
     } catch (err) {
       patchRepo(path, { lastFetchError: errorMessage(err) })

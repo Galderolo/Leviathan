@@ -16,6 +16,7 @@ import {
 import type { SigningSetting } from '../shared/signing'
 import * as accounts from './accounts'
 import { AvatarCache } from './avatars'
+import { showNotice } from './notifications'
 import { cloneWithAccount } from './clone'
 import { publishRepository } from './publish'
 import { answerAskpass, askpassScripts } from './askpass'
@@ -321,6 +322,10 @@ const handlers: LeviathanInvokeApi = {
   openExternal: async (url) => {
     if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) links can be opened')
     await shell.openExternal(url)
+  },
+  notify: async (notice) => {
+    if (typeof notice?.title !== 'string' || typeof notice.body !== 'string') throw new Error('Invalid notification')
+    return showNotice(notice)
   }
 }
 

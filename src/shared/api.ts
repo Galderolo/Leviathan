@@ -1,3 +1,4 @@
+import type { DesktopNotice, NoticeTarget } from './notifications'
 import type {
   Account,
   AskpassRequest,
@@ -229,6 +230,8 @@ export interface LeviathanInvokeApi {
   openRepoFile(repo: string, file: string): Promise<'opened' | 'revealed'>
   showInFolder(path: string): Promise<void>
   openExternal(url: string): Promise<void>
+  /** A desktop notification, shown unless a Leviathan window is focused; true when it was. */
+  notify(notice: DesktopNotice): Promise<boolean>
 
   // Authentication
   /** Answers a prompt received through `onAskpass`; null cancels it. */
@@ -394,6 +397,8 @@ export interface LeviathanEventsApi {
   onAskpass(cb: (e: AskpassRequest) => void): () => void
   onTerminalData(cb: (e: TerminalData) => void): () => void
   onTerminalExit(cb: (e: TerminalExit) => void): () => void
+  /** A desktop notification was clicked: where it leads. */
+  onNoticeClick(cb: (target: NoticeTarget) => void): () => void
 }
 
 export type LeviathanApi = LeviathanInvokeApi & LeviathanEventsApi
@@ -498,6 +503,7 @@ const METHODS: Record<keyof LeviathanInvokeApi, true> = {
   openRepoFile: true,
   showInFolder: true,
   openExternal: true,
+  notify: true,
   answerAskpass: true,
   listSshKeys: true,
   listAccounts: true,
@@ -574,5 +580,6 @@ export const IPC_UPDATE = 'leviathan:update'
 export const IPC_OPEN_FOLDER = 'leviathan:open-folder'
 export const IPC_TERMINAL_DATA = 'leviathan:terminal-data'
 export const IPC_TERMINAL_EXIT = 'leviathan:terminal-exit'
+export const IPC_NOTICE_CLICK = 'leviathan:notice-click'
 
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }

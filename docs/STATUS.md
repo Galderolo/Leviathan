@@ -257,6 +257,10 @@ What it records and how it is applied is in *Done in 0.3.0* above; its open prob
 
 Off by default (`settings.avatars`): `getAvatars` in the main process asks nothing until then. Sources per email (`avatarSources`, `src/main/avatars.ts`): GitHub no-reply address -> `avatars.githubusercontent.com/u/<id>`, an own GitHub account's email -> `github.com/<user>.png`, then the repository's server through its account (`authorAvatar`: GitHub and Gitea by the author of one of their commits, Bitbucket by the user of that commit's author, GitLab by email with `/avatar`), then Gravatar (SHA-256, `d=404`). Pictures come to the window as data: URLs (its CSP allows no remote images), cached in `avatars.json` in the profile: found for 7 days, none for 1 day, an unreachable server not at all. Asked once per email per session.
 
+## Desktop notifications
+
+Pure rules in `src/shared/notifications.ts` (`OP_NOTICE_MS` 10 s of git's time, `freshPullRequests` by URL with the first list of a repository this session as the baseline, `arrivedCommits` = how much the current branch's *behind* grew); the renderer decides in `src/renderer/src/notify.ts` (`noticeOp` from `runOp` for busy fetch, pull and push and from `cloneRepository`; `noticeCommits` and `loadPullRequests(path, { announce: true })` from `fetchInBackground`) and sends a `DesktopNotice` through `notify`. The main process (`src/main/notifications.ts`) shows an Electron `Notification` only when no window is focused, keeps it referenced until clicked or closed, and on click restores, shows and focuses the window and sends `IPC_NOTICE_CLICK` with the target, which `openNoticeTarget` opens (tab, then the review or the remote branch). Windows: `app.setAppUserModelId('org.leviathan.app')`, the installers' `appId`. With `LEVIATHAN_BACKGROUND_WINDOW` (e2e) nothing is shown: notices go to `globalThis.leviathanNotices`. Settings `notifyOperations`, `notifyCommits`, `notifyPullRequests`.
+
 ## Automatic updates
 
 The Linux AppImage is named `GitLeviathan.AppImage`, with no version, so an update replaces it where it is (`electron-builder.yml`, `tests/appImageName.test.ts`).
