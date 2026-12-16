@@ -91,7 +91,7 @@ Settings: `notifyOperations`, `notifyCommits`, `notifyPullRequests` (booleans, `
   upstream, none).
 - `tests/notifyMain.test.ts` (Electron mocked): focused window → nothing; unfocused → shown, cut to 250; click →
   restore, focus, `IPC_NOTICE_CLICK`; background-window mode → only recorded.
-- `tests/notifyActions.test.ts` (API stubbed as in `authExplain.test.ts`): a push of 12 s → "Push finished"; of 2 s →
+- `tests/notifyActions.test.ts` (API stubbed as in `authExplain.test.ts`): a fetch of 12 s → "Fetch finished"; of 2 s →
   nothing; a failed one → first line; setting off → nothing; background fetch whose behind grows by 3 → commits notice;
   PR baseline then a new one after a background fetch → notice; click targets → tab, review, branch.
 - End-to-end (`e2e/app.spec.ts`): a remote with commits the clone has not fetched; the first background fetch records
