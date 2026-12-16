@@ -149,11 +149,10 @@ test('tells of new commits on the tracked branch after a background fetch, and i
   ;({ app, page } = await launch(box, [game], { autoFetchMinutes: 1 }))
 
   type Notice = { title: string; body: string; target: { repo: string; kind: string; name?: string } }
-  const notices = () =>
-    app!.evaluate(() => (globalThis as { leviathanNotices?: Notice[] }).leviathanNotices ?? [])
-  await expect.poll(async () => (await notices()).map((n) => n.body), { timeout: 20_000 }).toEqual([
-    'origin/main has 2 new commits'
-  ])
+  const notices = () => app!.evaluate(() => (globalThis as { leviathanNotices?: Notice[] }).leviathanNotices ?? [])
+  await expect
+    .poll(async () => (await notices()).map((n) => n.body), { timeout: 20_000 })
+    .toEqual(['origin/main has 2 new commits'])
   const [notice] = await notices()
   expect(notice).toMatchObject({ title: 'game', target: { kind: 'ref', name: 'origin/main' } })
 
